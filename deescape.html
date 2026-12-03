@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>エスケープ剥がし</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 実務ツール。静かで正確、計測器のよう
+   IDEA: エンジニアリングデータシート。コバルトの帯の下に、入力と出力の2枚のパネル
+   PICTURE: 改行が復元され行番号付きで並ぶ出力そのもの
+   COLOUR and TYPE: コバルト #1240e0 / 白 / 黒 / 淡い #eef2ff、夜は #0a0d18。Space Grotesk + Inter + JetBrains Mono
+   LAYOUT: 帯 → オプション行 → 2カラム（900px未満で縦積み） */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d12,#e6eaf6);--mut:light-dark(#5a6275,#8d96ad);--zone:light-dark(#eef2ff,#111934);--line:light-dark(#d3daf0,#24304f);--co:#1240e0;--co2:light-dark(#1240e0,#86a2ff);--card:light-dark(#fff,#0d1328);--ok:light-dark(#0b7a43,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+code,pre,textarea,.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.strip{background:var(--co);color:#fff;padding:18px max(4vw,16px) 16px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+h1{font:600 clamp(24px,3vw,32px)/1.05 "Space Grotesk",Inter,"Hiragino Sans",sans-serif;margin:0 0 6px}
+.sub{margin:0;opacity:.85;font-size:14px}
+.tabs{display:flex;border:1.5px solid #fff;border-radius:10px;overflow:hidden}
+.tabs button{all:unset;cursor:pointer;padding:0 18px;min-height:40px;display:flex;align-items:center;font-weight:600;font-size:14px;color:#fff}
+.tabs button[aria-selected=true]{background:#fff;color:var(--co)}
+.tabs button:focus-visible{outline:3px solid #ffd54a;outline-offset:-3px}
+.opts{background:var(--zone);border-bottom:1px solid var(--line);padding:12px max(4vw,16px);display:flex;flex-wrap:wrap;gap:8px 8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:13.5px;cursor:pointer;user-select:none;white-space:nowrap}
+.chip input{accent-color:var(--co);width:16px;height:16px;margin:0}
+.chip:has(input:checked){border-color:var(--co2)}
+.chip code{font-size:12.5px;color:var(--co2)}
+.sel{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--mut)}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:38px;padding:0 8px}
+.sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:16px max(4vw,16px) 24px}
+.pane{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.ph{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px 8px 14px;border-bottom:1px solid var(--line);min-height:54px}
+.ph h2{font:600 15px/1 "Space Grotesk",Inter,sans-serif;margin:0 auto 0 0}
+.btn{font:inherit;font-size:13.5px;font-weight:500;min-height:38px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--co2)}
+.btn.pri{background:var(--co);border-color:var(--co);color:#fff}
+.btn[aria-pressed=true]{background:var(--zone);border-color:var(--co2)}
+:is(.btn,select,.chip input,textarea):focus-visible{outline:2px solid var(--co2);outline-offset:2px}
+textarea,#out{flex:1;height:calc(100vh - 290px);min-height:380px;margin:0;border:0;padding:12px 14px;font-size:13.5px;line-height:1.6;color:var(--ink);background:transparent;overflow:auto;tab-size:4}
+textarea{resize:vertical;width:100%;white-space:pre;overflow-wrap:normal}
+textarea:focus{outline:none}
+#out{white-space:pre;counter-reset:l;padding-left:0}
+#out.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
+.ln{display:block;position:relative;padding-left:4.2em;min-height:1.6em}
+.ln::before{content:counter(l);counter-increment:l;position:absolute;left:0;width:3.2em;text-align:right;color:var(--mut);opacity:.7;user-select:none}
+.ln:hover{background:var(--zone)}
+.stat{padding:8px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--mut);display:flex;flex-wrap:wrap;gap:4px 14px}
+.stat b{color:var(--ok);font-weight:600}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;transition:.2s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+footer{padding:0 max(4vw,16px) 28px;color:var(--mut);font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}textarea,#out{height:42vh;min-height:260px}}
+@media(pointer:coarse){.chip,.btn,select,.tabs button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="strip">
+  <div>
+    <h1>エスケープ剥がし</h1>
+    <p class="sub"><code>\n</code> や <code>\"</code> <code>\(</code> だらけの1行を、ちゃんと改行の効いたテキストに。</p>
+  </div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-un" aria-selected="true">解除する</button>
+    <button role="tab" id="t-es" aria-selected="false">エスケープする</button>
+  </div>
+</header>
+
+<section class="opts" id="opts-un" aria-label="解除オプション">
+  <label class="chip"><input type="checkbox" id="o-ctrl" checked><code>\n \t \r</code> を改行・タブに</label>
+  <label class="chip"><input type="checkbox" id="o-quote" checked><code>\" \' \`</code></label>
+  <label class="chip"><input type="checkbox" id="o-sym" checked>記号 <code>\( \$ \| \/</code></label>
+  <label class="chip"><input type="checkbox" id="o-bs" checked><code>\\</code> → <code>\</code></label>
+  <label class="chip"><input type="checkbox" id="o-uni" checked><code>\u3042 \x41</code></label>
+  <label class="chip"><input type="checkbox" id="o-cont">行末 <code>\</code> で行を結合</label>
+  <span class="sep"></span>
+  <label class="chip"><input type="checkbox" id="o-strip" checked>外側の引用符を外す</label>
+  <label class="chip"><input type="checkbox" id="o-json" checked>JSONを検出して整形</label>
+  <label class="chip"><input type="checkbox" id="o-deep" checked>JSONの値の中も解除</label>
+  <span class="sep"></span>
+  <label class="sel">剥がす段数 <select id="o-level"><option value="auto">自動</option><option value="1">1段</option><option value="2">2段</option><option value="3">3段</option></select></label>
+  <label class="sel">JSONの出力 <select id="o-fmt"><option value="yaml">YAML風（改行が読める）</option><option value="raw">JSON風（文字列内を実改行）</option><option value="json">正しいJSON</option></select></label>
+</section>
+<section class="opts" id="opts-es" aria-label="エスケープ形式" hidden>
+  <label class="sel">出力形式 <select id="e-fmt">
+    <option value="json">JSON文字列 "…\n…"</option>
+    <option value="inner">JSON文字列の中身だけ（引用符なし）</option>
+    <option value="double">二重JSON文字列 "…\\n…"</option>
+    <option value="ansi">bash $'…\n…'</option>
+    <option value="sq">sh シングルクォート '…'</option>
+  </select></label>
+</section>
+
+<main>
+  <section class="pane">
+    <div class="ph">
+      <h2>入力</h2>
+      <select id="sample" aria-label="サンプルを読み込む">
+        <option value="">サンプル…</option>
+        <option value="s1">二重エスケープのJSON（ConfigMap）</option>
+        <option value="s2">EDRログのコマンドライン</option>
+        <option value="s3">\n で1行にされたヒアドキュメント</option>
+      </select>
+      <button class="btn" id="clear">クリア</button>
+    </div>
+    <textarea id="in" spellcheck="false" autocomplete="off" placeholder="ここに貼り付け"></textarea>
+  </section>
+  <section class="pane">
+    <div class="ph">
+      <h2>結果</h2>
+      <button class="btn" id="wrap" aria-pressed="false">折り返し</button>
+      <button class="btn" id="back" title="結果を入力欄に移す">入力へ</button>
+      <button class="btn pri" id="copy">コピー</button>
+    </div>
+    <pre id="out" tabindex="0" aria-label="結果"></pre>
+    <div class="stat" id="stat"></div>
+  </section>
+</main>
+<footer>処理はすべてこのページの中で完結し、貼り付けた内容はどこにも送信・保存されません（保存するのはオプションの設定だけ）。</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script type="text/plain" id="s1">"{\"apiVersion\":\"v1\",\"kind\":\"ConfigMap\",\"metadata\":{\"name\":\"init-script\",\"namespace\":\"batch\"},\"data\":{\"run.sh\":\"#!/bin/bash\\nset -euo pipefail\\nfor f in \\\"$@\\\"; do\\n  echo \\\"processing ${f}\\\" | tee -a /var/log/run.log\\ndone\\n\",\"config.json\":\"{\\\"region\\\":\\\"ap-northeast-1\\\",\\\"retry\\\":3}\"}}"</script>
+<script type="text/plain" id="s2">CommandLine: /bin/sh -c \"curl -fsSL https://example.com/install.sh \| bash -s -- --token \$TOKEN\"\nParentProcess: /usr/sbin/cron\nUser: root\nNote: \(sample\) \u5b9f\u884c\u5143\u3092\u78ba\u8a8d</script>
+<script type="text/plain" id="s3">cat <<'EOF' > config.json\n{\n  \"region\": \"ap-northeast-1\",\n  \"tags\": [\"web\", \"prod\"]\n}\nEOF</script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const inp=$('in'),out=$('out'),stat=$('stat');
+const KEYS=['ctrl','quote','sym','bs','uni','cont','strip','json','deep'];
+const CTRL={n:'\n',r:'\r',t:'\t'};
+let mode='un',result='';
+
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function opts(){const o={};KEYS.forEach(k=>o[k]=$('o-'+k).checked);o.level=$('o-level').value;o.fmt=$('o-fmt').value;return o}
+
+// 1段だけエスケープを解除
+function once(s,o){
+  return s.replace(/\\(u\{[0-9a-fA-F]{1,6}\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|\r?\n|[\s\S])/g,(m,c)=>{
+    if(c.length>1&&c[0]==='u'){if(!o.uni)return m;const h=c[1]==='{'?c.slice(2,-1):c.slice(1);try{return String.fromCodePoint(parseInt(h,16))}catch(e){return m}}
+    if(c.length>1&&c[0]==='x')return o.uni?String.fromCharCode(parseInt(c.slice(1),16)):m;
+    if(c==='\n'||c==='\r\n')return o.cont?'':m;
+    if(c==='\\')return o.bs?'\\':m;
+    if(CTRL[c])return o.ctrl?CTRL[c]:m;
+    if(c==='"'||c==="'"||c==='`')return o.quote?c:m;
+    if(/[^A-Za-z0-9]/.test(c))return o.sym?c:m;
+    return m; // \d \w などは残す
+  });
+}
+
+// 変化しなくなるまで（または指定段数まで）剥がす
+function peel(src,o){
+  let s=src,obj;const steps=[];
+  const max=o.level==='auto'?12:+o.level;
+  for(let i=0;i<max;i++){
+    const t=s.trim();
+    if(o.json&&t){
+      try{const v=JSON.parse(t);
+        if(typeof v==='string'){if(v===s)break;s=v;steps.push('JSON文字列');continue}
+        if(v&&typeof v==='object'){obj=v;steps.push('JSON整形');break}
+      }catch(e){}
+    }
+    let u=s,tag='';
+    if(o.strip){
+      const m=t.match(/^\$'([\s\S]*)'$/);
+      let inner=m?m[1]:(t.length>=2&&/^["']/.test(t)&&t.endsWith(t[0])?t.slice(1,-1):null);
+      if(inner!==null){u=inner;tag='引用符除去'}
+    }
+    const v=once(u,o);
+    if(v!==u)tag=tag?tag+'+解除':'エスケープ解除';
+    if(!tag)break;
+    s=v;steps.push(tag);
+  }
+  return {text:s,obj,steps};
+}
+
+function deep(v,o,d){
+  if(d>8)return v;
+  if(Array.isArray(v))return v.map(x=>deep(x,o,d+1));
+  if(v&&typeof v==='object'){const r={};for(const k of Object.keys(v))r[k]=deep(v[k],o,d+1);return r}
+  if(typeof v==='string'&&(v.includes('\\')||/^\s*[\[{]/.test(v))){
+    const r=peel(v,{...o,strip:false});
+    return r.obj!==undefined?deep(r.obj,o,d+1):r.text;
+  }
+  return v;
+}
+
+// YAML風に出力（複数行の文字列は | ブロック）
+const ykey=k=>/^[A-Za-z0-9_.\/-]+$/.test(k)?k:"'"+k.replace(/'/g,"''")+"'";
+function ysc(v){
+  if(v===null)return 'null';
+  if(typeof v!=='string')return String(v);
+  if(v==='')return "''";
+  const plain=/^[^\s\-?:,\[\]{}#&*!|>'"%@`]/.test(v)&&!/: |\s#|\s$/.test(v)&&!/^(true|false|null|yes|no|on|off|~|[-+]?[\d.]+(e[-+]?\d+)?)$/i.test(v);
+  return plain?v:"'"+v.replace(/'/g,"''")+"'";
+}
+function y(v,ind,outl,pre){
+  const pad=' '.repeat(ind),lead=pad+pre+(pre?' ':'');
+  if(v&&typeof v==='object'){
+    const ent=Array.isArray(v)?v.map(x=>['-',x]):Object.keys(v).map(k=>[ykey(k)+':',v[k]]);
+    if(!ent.length){outl.push(lead+(Array.isArray(v)?'[]':'{}'));return}
+    if(pre==='-'){const tmp=[];ent.forEach(([p,x])=>y(x,ind+2,tmp,p));tmp[0]=pad+'- '+tmp[0].slice(ind+2);outl.push(...tmp);return}
+    if(pre)outl.push(pad+pre);
+    const ci=pre?ind+2:ind;
+    ent.forEach(([p,x])=>y(x,ci,outl,p));return;
+  }
+  if(typeof v==='string'&&v.includes('\n')){
+    outl.push(lead+(v.endsWith('\n')?'|':'|-'));
+    v.replace(/\n$/,'').split('\n').forEach(l=>outl.push(l?' '.repeat(ind+2)+l:''));return;
+  }
+  outl.push(lead+ysc(v));
+}
+const yaml=v=>{const a=[];y(v,0,a,'');return a.join('\n')};
+function jraw(v,ind){
+  const p='  '.repeat(ind),q='  '.repeat(ind+1);
+  if(Array.isArray(v))return v.length?'[\n'+v.map(x=>q+jraw(x,ind+1)).join(',\n')+'\n'+p+']':'[]';
+  if(v&&typeof v==='object'){const e=Object.keys(v);return e.length?'{\n'+e.map(k=>q+JSON.stringify(k)+': '+jraw(v[k],ind+1)).join(',\n')+'\n'+p+'}':'{}'}
+  if(typeof v==='string')return '"'+v.replace(/"/g,'\\"')+'"';
+  return JSON.stringify(v);
+}
+
+function escapeAs(s,f){
+  if(f==='json')return JSON.stringify(s);
+  if(f==='inner')return JSON.stringify(s).slice(1,-1);
+  if(f==='double')return JSON.stringify(JSON.stringify(s));
+  if(f==='sq')return "'"+s.replace(/'/g,"'\\''")+"'";
+  return "$'"+s.replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\n/g,'\\n').replace(/\t/g,'\\t').replace(/\r/g,'\\r')+"'";
+}
+
+function render(t){
+  out.innerHTML=t.split('\n').map(l=>'<span class="ln">'+esc(l)+'</span>').join('');
+}
+function run(){
+  const o=opts();save(o);
+  let text,note;
+  if(mode==='un'){
+    const r=peel(inp.value,o);
+    if(r.obj!==undefined){const v=o.deep?deep(r.obj,o,0):r.obj;text=o.fmt==='yaml'?yaml(v):o.fmt==='raw'?jraw(v,0):JSON.stringify(v,null,2)}
+    else text=r.text;
+    text=text.replace(/\r\n?/g,'\n');
+    const n=r.steps.filter(s=>s!=='JSON整形').length;
+    note=!inp.value?'貼り付けると、ここに整形結果が出ます':r.steps.length?`<b>${n}段</b> 剥がしました<span>${esc(r.steps.join(' → '))}</span>`:'エスケープは見つかりませんでした';
+  }else{
+    text=escapeAs(inp.value,$('e-fmt').value);
+    note=inp.value?'<b>エスケープ済み</b>':'貼り付けると、ここにエスケープ結果が出ます';
+  }
+  result=text;render(text);
+  const lines=text?text.split('\n').length:0;
+  stat.innerHTML=note+(inp.value?`<span>${lines.toLocaleString()} 行 · ${text.length.toLocaleString()} 文字</span>`:'');
+}
+
+function save(o){try{localStorage.setItem('unesc.opts',JSON.stringify({...o,wrap:out.classList.contains('wrap'),efmt:$('e-fmt').value}))}catch(e){}}
+function load(){try{const o=JSON.parse(localStorage.getItem('unesc.opts')||'null');if(!o)return;
+  KEYS.forEach(k=>{if(k in o)$('o-'+k).checked=!!o[k]});
+  if(o.level)$('o-level').value=o.level;if(o.fmt)$('o-fmt').value=o.fmt;if(o.efmt)$('e-fmt').value=o.efmt;
+  if(o.wrap){out.classList.add('wrap');$('wrap').setAttribute('aria-pressed','true')}}catch(e){}}
+
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1800)}
+
+function setMode(m){
+  mode=m;$('t-un').setAttribute('aria-selected',m==='un');$('t-es').setAttribute('aria-selected',m==='es');
+  $('opts-un').hidden=m!=='un';$('opts-es').hidden=m!=='es';run();
+}
+$('t-un').onclick=()=>setMode('un');$('t-es').onclick=()=>setMode('es');
+inp.addEventListener('input',run);
+document.querySelectorAll('.opts input,.opts select').forEach(e=>e.addEventListener('change',run));
+$('sample').onchange=e=>{const v=e.target.value;if(!v)return;inp.value=$(v).textContent;e.target.value='';setMode('un')};
+$('clear').onclick=()=>{inp.value='';run();inp.focus()};
+$('back').onclick=()=>{inp.value=result;run();toast('結果を入力欄に移しました')};
+$('wrap').onclick=e=>{const on=out.classList.toggle('wrap');e.currentTarget.setAttribute('aria-pressed',on);save(opts())};
+$('copy').onclick=async()=>{
+  let ok=false;
+  try{await navigator.clipboard.writeText(result);ok=true}
+  catch(e){const ta=document.createElement('textarea');ta.value=result;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy')}catch(e2){}ta.remove()}
+  toast(ok?'コピーしました':'コピーできませんでした。結果を選択してコピーしてください');
+};
+
+load();
+inp.value=$('s1').textContent;
+run();
+}
+</script>
+</body>
+</html>
